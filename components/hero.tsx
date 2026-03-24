@@ -14,7 +14,7 @@ export function Hero() {
         className="absolute inset-0"
         quantity={80}
         color="#F44D7B"
-        size={0.6}
+        size={1.2}
         staticity={40}
         ease={40}
       />
