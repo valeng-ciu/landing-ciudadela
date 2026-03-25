@@ -1,8 +1,9 @@
 "use client"
 
 import { cn } from "@/lib/utils"
-import { useEffect, useState } from "react"
-import { motion } from "framer-motion"
+import { useEffect, useRef, useState } from "react"
+import { motion, useInView } from "framer-motion"
+
 import {
   Users,
   Mail,
@@ -10,237 +11,377 @@ import {
   Receipt,
   CalendarCheck,
   Landmark,
+  ArrowUpRight,
+  MessageSquare,
+  BarChart3,
+  Shield,
 } from "lucide-react"
 
-/* ──────────────── Highlight helper ──────────────── */
-const Highlight = ({
+/* ──────────────── Animated counter ──────────────── */
+const AnimatedCounter = ({
+  value,
+  suffix = "",
+  duration = 2,
+}: {
+  value: number
+  suffix?: string
+  duration?: number
+}) => {
+  const [count, setCount] = useState(0)
+  const ref = useRef(null)
+  const isInView = useInView(ref, { once: true })
+
+  useEffect(() => {
+    if (!isInView) return
+    let start = 0
+    const increment = value / (duration * 60)
+    const timer = setInterval(() => {
+      start += increment
+      if (start >= value) {
+        setCount(value)
+        clearInterval(timer)
+      } else {
+        setCount(Math.floor(start))
+      }
+    }, 1000 / 60)
+    return () => clearInterval(timer)
+  }, [isInView, value, duration])
+
+  return (
+    <span ref={ref} className="tabular-nums">
+      {count.toLocaleString()}{suffix}
+    </span>
+  )
+}
+
+/* ──────────────── Stagger animation variants ──────────────── */
+const container = {
+  hidden: { opacity: 0 },
+  show: {
+    opacity: 1,
+    transition: { staggerChildren: 0.12, delayChildren: 0.1 },
+  },
+}
+
+const item = {
+  hidden: { opacity: 0, y: 32, scale: 0.97 },
+  show: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: { duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94] },
+  },
+}
+
+/* ──────────────── Bento Card wrapper with hover ──────────────── */
+function BentoCard({
+  children,
+  className,
+  variants,
+}: {
+  children: React.ReactNode
+  className?: string
+  variants?: typeof item
+}) {
+  return (
+    <motion.div
+      variants={variants}
+      whileHover={{
+        y: -4,
+        transition: { duration: 0.25, ease: "easeOut" },
+      }}
+      className={cn(
+        "group relative overflow-hidden rounded-3xl transition-all duration-300 cursor-pointer",
+        className
+      )}
+    >
+      {/* Shine sweep on hover */}
+      <div className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-in-out bg-gradient-to-r from-transparent via-white/8 to-transparent pointer-events-none z-10" />
+      {children}
+    </motion.div>
+  )
+}
+
+/* ──────────────── Icon box with hover scale ──────────────── */
+function IconBox({
   children,
   className,
 }: {
   children: React.ReactNode
   className?: string
-}) => (
-  <span
-    className={cn(
-      "font-bold bg-[#F44D7B]/10 text-[#F44D7B] px-1 py-0.5 rounded",
-      className
-    )}
-  >
-    {children}
-  </span>
-)
-
-/* ──────────────── Card‑Stack data ──────────────── */
-type Card = {
-  id: number
-  name: string
-  designation: string
-  content: React.ReactNode
+}) {
+  return (
+    <div
+      className={cn(
+        "w-10 h-10 rounded-xl flex items-center justify-center mb-4 transition-transform duration-250 group-hover:scale-110",
+        className
+      )}
+    >
+      {children}
+    </div>
+  )
 }
 
-const TESTIMONIAL_CARDS: Card[] = [
-  {
-    id: 0,
-    name: "María López",
-    designation: "Administradora de fincas, Madrid",
-    content: (
-      <p>
-        Con <Highlight>Ciudadela</Highlight> gestiono todas las incidencias desde
-        un solo panel. Antes perdía horas entre correos y llamadas,{" "}
-        <Highlight>ahora todo está centralizado</Highlight>.
-      </p>
-    ),
-  },
-  {
-    id: 1,
-    name: "Javier Martín",
-    designation: "Director de despacho, Barcelona",
-    content: (
-      <p>
-        La <Highlight>comunicación con proveedores</Highlight> se simplificó
-        enormemente. Asignamos responsables y hacemos seguimiento sin salir de la
-        plataforma.
-      </p>
-    ),
-  },
-  {
-    id: 2,
-    name: "Ana Rodríguez",
-    designation: "Administradora colegiada, Valencia",
-    content: (
-      <p>
-        El <Highlight>historial por comunidad</Highlight> nos da trazabilidad
-        completa. Los vecinos están informados en cada paso y{" "}
-        <Highlight>las incidencias se resuelven más rápido</Highlight>.
-      </p>
-    ),
-  },
-]
-
-/* ──────────────── Despacho feature list ──────────────── */
-const despachoFeatures = [
-  {
-    icon: Receipt,
-    name: "Módulo contable",
-    desc: "Facturas, cuotas, SEPA y balance en tiempo real",
-  },
-  {
-    icon: CalendarCheck,
-    name: "Herramienta de juntas",
-    desc: "Convocatorias, actas y quórum sin papel",
-  },
-  {
-    icon: Landmark,
-    name: "Ficheros SEPA",
-    desc: "Remesas Norma 34 validadas para el banco",
-  },
-]
-
-
-/* ──────────────── Card Stack component ──────────────── */
-const CardStack = ({
-  items,
-  offset = 10,
-  scaleFactor = 0.06,
-}: {
-  items: Card[]
-  offset?: number
-  scaleFactor?: number
-}) => {
-  const [cards, setCards] = useState<Card[]>(items)
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCards((prev) => {
-        const copy = [...prev]
-        copy.unshift(copy.pop()!)
-        return copy
-      })
-    }, 5000)
-    return () => clearInterval(interval)
-  }, [])
-
+/* ──────────────── Hover arrow ──────────────── */
+function HoverArrow() {
   return (
-    <div className="relative mx-auto h-52 w-full max-w-md my-4">
-      {cards.map((card, index) => (
-        <motion.div
-          key={card.id}
-          className="absolute bg-white h-52 w-full max-w-md rounded-2xl p-5 shadow-xl border border-gray-100 flex flex-col justify-between"
-          style={{ transformOrigin: "top center" }}
-          animate={{
-            top: index * -offset,
-            scale: 1 - index * scaleFactor,
-            zIndex: cards.length - index,
-          }}
-        >
-          <div className="text-sm text-gray-600 leading-relaxed">
-            {card.content}
-          </div>
-          <div>
-            <p className="text-sm font-medium text-gray-900">{card.name}</p>
-            <p className="text-xs text-gray-400">{card.designation}</p>
-          </div>
-        </motion.div>
-      ))}
+    <div className="absolute top-6 right-6 w-8 h-8 rounded-full bg-white border border-gray-100 flex items-center justify-center opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-250">
+      <ArrowUpRight className="w-4 h-4 text-[#F44D7B]" />
     </div>
   )
 }
 
 /* ──────────────── Main Section ──────────────── */
 export function FeaturesSection() {
-  return (
-    <section className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
-      {/* ── Two‑column grid ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2">
-        {/* Left: Incidencias centralizadas */}
-        <div className="flex flex-col items-start justify-center border border-gray-200 rounded-tl-3xl rounded-bl-3xl lg:rounded-bl-3xl p-6 sm:p-8 lg:p-10 bg-[#FAF9F7]">
-          {/* Card Stack */}
-          <div className="relative w-full mb-6">
-            <div className="absolute inset-x-0 -bottom-2 h-20 bg-gradient-to-t from-[#FAF9F7] to-transparent z-10" />
-            <CardStack items={TESTIMONIAL_CARDS} />
-          </div>
+  const sectionRef = useRef(null)
+  const isInView = useInView(sectionRef, { once: true, margin: "-80px" })
 
-          {/* Content */}
+  return (
+    <section
+      ref={sectionRef}
+      className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-28"
+    >
+      {/* Section Header */}
+      <motion.div
+        initial={{ opacity: 0, y: 24 }}
+        animate={isInView ? { opacity: 1, y: 0 } : {}}
+        transition={{ duration: 0.7, ease: [0.25, 0.46, 0.45, 0.94] }}
+        className="text-center mb-12 lg:mb-16"
+      >
+        <motion.span
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={isInView ? { opacity: 1, scale: 1 } : {}}
+          transition={{ duration: 0.5, delay: 0.1 }}
+          className="inline-block px-3 py-1 text-xs font-medium tracking-wider uppercase text-[#F44D7B] bg-[#F44D7B]/8 rounded-full mb-4"
+        >
+          Funcionalidades
+        </motion.span>
+        <h2 className="text-3xl md:text-4xl lg:text-5xl font-bold text-gray-900 tracking-tight mb-4">
+          Todo lo que necesitas,{" "}
+          <span className="text-[#F44D7B]">unificado</span>
+        </h2>
+        <p className="text-gray-500 text-base md:text-lg max-w-2xl mx-auto">
+          Incidencias, contabilidad, juntas y proveedores en una sola plataforma.
+          Sin cambiar de herramienta, sin perder contexto.
+        </p>
+      </motion.div>
+
+      {/* ── Bento Grid ── */}
+      <motion.div
+        variants={container}
+        initial="hidden"
+        animate={isInView ? "show" : "hidden"}
+        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-5"
+      >
+        {/* ── Card 1: Incidencias (Large — spans 2 cols) ── */}
+        <BentoCard
+          variants={item}
+          className="md:col-span-2 bg-[#FAF9F7] border border-gray-200/80 p-6 sm:p-8 hover:shadow-xl hover:shadow-[#F44D7B]/8 hover:border-[#F44D7B]/20"
+        >
+          <IconBox className="bg-[#F44D7B]/10">
+            <ClipboardList className="w-5 h-5 text-[#F44D7B]" />
+          </IconBox>
           <h3 className="text-xl lg:text-2xl font-bold text-gray-900 mb-2">
             Incidencias centralizadas
           </h3>
-          <p className="text-gray-500 text-sm sm:text-base leading-relaxed mb-6">
+          <p className="text-gray-500 text-sm leading-relaxed mb-5">
             Todas las incidencias de tus comunidades en un solo panel. Asigna
             responsables, comunica con proveedores y mantén al vecino informado
-            en cada paso — sin emails sueltos ni llamadas perdidas.
+            en cada paso.
           </p>
 
-          {/* Feature mini‑cards */}
-          <div className="space-y-3 w-full">
+          {/* Mini feature pills */}
+          <div className="flex flex-wrap gap-2">
+            {[
+              { icon: Users, label: "Asignación" },
+              { icon: Mail, label: "Notificaciones" },
+              { icon: ClipboardList, label: "Historial" },
+            ].map((f) => (
+              <span
+                key={f.label}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white rounded-full border border-gray-100 text-xs font-medium text-gray-700 transition-colors duration-200 group-hover:border-[#F44D7B]/20"
+              >
+                <f.icon className="w-3.5 h-3.5 text-[#F44D7B]" />
+                {f.label}
+              </span>
+            ))}
+          </div>
+
+          <HoverArrow />
+        </BentoCard>
+
+        {/* ── Card 2: Stats (compact) ── */}
+        <BentoCard
+          variants={item}
+          className="bg-gradient-to-br from-[#F44D7B] to-[#e03060] p-6 sm:p-8 text-white hover:shadow-xl hover:shadow-[#F44D7B]/25"
+        >
+          <div className="flex flex-col h-full justify-between">
+            <div>
+              <IconBox className="bg-white/15">
+                <BarChart3 className="w-5 h-5 text-white" />
+              </IconBox>
+              <h3 className="text-lg font-bold mb-1">
+                Resultados reales
+              </h3>
+              <p className="text-white/70 text-sm leading-relaxed">
+                Nuestros clientes ya lo notan
+              </p>
+            </div>
+            <div className="mt-6 space-y-3">
+              <div className="flex items-baseline justify-between">
+                <span className="text-3xl font-bold">
+                  <AnimatedCounter value={40} suffix="%" />
+                </span>
+                <span className="text-white/60 text-xs">menos tiempo en gestión</span>
+              </div>
+              <div className="h-px bg-white/15" />
+              <div className="flex items-baseline justify-between">
+                <span className="text-3xl font-bold">
+                  <AnimatedCounter value={3} suffix="x" />
+                </span>
+                <span className="text-white/60 text-xs">más rápido en respuestas</span>
+              </div>
+            </div>
+          </div>
+        </BentoCard>
+
+        {/* ── Card 3: Módulo contable ── */}
+        <BentoCard
+          variants={item}
+          className="bg-[#FAF9F7] border border-gray-200/80 p-6 sm:p-8 hover:shadow-xl hover:shadow-[#F44D7B]/8 hover:border-[#F44D7B]/20"
+        >
+          <IconBox className="bg-[#F44D7B]/10">
+            <Receipt className="w-5 h-5 text-[#F44D7B]" />
+          </IconBox>
+          <h3 className="text-lg font-bold text-gray-900 mb-2">
+            Módulo contable
+          </h3>
+          <p className="text-gray-500 text-sm leading-relaxed mb-4">
+            Facturas, cuotas, SEPA y balance en tiempo real. Todo integrado y sin
+            cambiar de herramienta.
+          </p>
+          <div className="flex items-center gap-2 mt-auto">
+            {["Facturas", "Cuotas", "SEPA"].map((t) => (
+              <span
+                key={t}
+                className="px-2.5 py-1 rounded-lg bg-white border border-gray-100 text-xs text-gray-600 transition-colors duration-200 group-hover:border-[#F44D7B]/20"
+              >
+                {t}
+              </span>
+            ))}
+          </div>
+
+          <HoverArrow />
+        </BentoCard>
+
+        {/* ── Card 4: Herramienta de juntas ── */}
+        <BentoCard
+          variants={item}
+          className="bg-[#FAF9F7] border border-gray-200/80 p-6 sm:p-8 hover:shadow-xl hover:shadow-[#F44D7B]/8 hover:border-[#F44D7B]/20"
+        >
+          <IconBox className="bg-[#F44D7B]/10">
+            <CalendarCheck className="w-5 h-5 text-[#F44D7B]" />
+          </IconBox>
+          <h3 className="text-lg font-bold text-gray-900 mb-2">
+            Herramienta de juntas
+          </h3>
+          <p className="text-gray-500 text-sm leading-relaxed mb-4">
+            Convocatorias, actas y quórum sin papel. Prepara y gestiona las juntas
+            de forma digital y eficiente.
+          </p>
+          <div className="flex items-center gap-2 mt-auto">
+            {["Convocatorias", "Actas", "Quórum"].map((t) => (
+              <span
+                key={t}
+                className="px-2.5 py-1 rounded-lg bg-white border border-gray-100 text-xs text-gray-600 transition-colors duration-200 group-hover:border-[#F44D7B]/20"
+              >
+                {t}
+              </span>
+            ))}
+          </div>
+
+          <HoverArrow />
+        </BentoCard>
+
+        {/* ── Card 5: Comunicación ── */}
+        <BentoCard
+          variants={item}
+          className="bg-gray-900 p-6 sm:p-8 text-white hover:shadow-xl hover:shadow-gray-900/25"
+        >
+          <IconBox className="bg-white/10">
+            <MessageSquare className="w-5 h-5 text-white" />
+          </IconBox>
+          <h3 className="text-lg font-bold mb-2">
+            Comunicación integrada
+          </h3>
+          <p className="text-gray-400 text-sm leading-relaxed mb-4">
+            WhatsApp, email y portal de vecinos. Cada mensaje queda registrado
+            y vinculado a su incidencia.
+          </p>
+          <div className="flex items-center gap-3 mt-auto pt-2">
+            <div className="flex -space-x-2">
+              {[
+                "bg-green-500",
+                "bg-blue-500",
+                "bg-[#F44D7B]",
+              ].map((color, i) => (
+                <div
+                  key={i}
+                  className={cn(
+                    "w-8 h-8 rounded-full border-2 border-gray-900 flex items-center justify-center",
+                    color
+                  )}
+                >
+                  <span className="text-[10px] font-bold text-white">
+                    {["WA", "EM", "PT"][i]}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <span className="text-xs text-gray-500">3 canales unificados</span>
+          </div>
+        </BentoCard>
+
+        {/* ── Card 6: Bottom row (wide) ── */}
+        <BentoCard
+          variants={item}
+          className="md:col-span-2 lg:col-span-3 bg-[#FAF9F7] border border-gray-200/80 p-6 sm:p-8 hover:shadow-xl hover:shadow-[#F44D7B]/8 hover:border-[#F44D7B]/20"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {[
               {
-                icon: Users,
-                title: "Asignación a proveedores",
-                desc: "Vincula cada incidencia al proveedor responsable",
+                icon: Landmark,
+                title: "Ficheros SEPA",
+                desc: "Remesas Norma 34 validadas para el banco. Genera y envía sin errores.",
               },
               {
-                icon: Mail,
-                title: "Comunicación integrada",
-                desc: "Notifica al vecino sin salir de la plataforma",
+                icon: Shield,
+                title: "Seguridad profesional",
+                desc: "Cifrado de extremo a extremo. Tus datos y los de tus comunidades están protegidos.",
               },
               {
-                icon: ClipboardList,
-                title: "Historial por comunidad",
-                desc: "Trazabilidad completa de cada caso",
+                icon: BarChart3,
+                title: "Informes a medida",
+                desc: "Reportes personalizados para cada comunidad. Exporta en PDF con un clic.",
               },
             ].map((feat) => (
-              <div
-                key={feat.title}
-                className="flex items-center gap-3 p-3 bg-white rounded-xl border border-gray-100"
-              >
-                <div className="w-10 h-10 rounded-lg bg-[#F44D7B]/10 flex items-center justify-center shrink-0">
+              <div key={feat.title} className="flex items-start gap-4 group/item">
+                <div className="w-10 h-10 rounded-xl bg-[#F44D7B]/10 flex items-center justify-center shrink-0 transition-transform duration-250 group-hover/item:scale-110">
                   <feat.icon className="w-5 h-5 text-[#F44D7B]" />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-gray-900">
+                  <h4 className="text-sm font-bold text-gray-900 mb-1">
                     {feat.title}
+                  </h4>
+                  <p className="text-xs text-gray-500 leading-relaxed">
+                    {feat.desc}
                   </p>
-                  <p className="text-xs text-gray-500">{feat.desc}</p>
                 </div>
               </div>
             ))}
           </div>
-        </div>
-
-        {/* Right: Todo lo que gestiona tu despacho */}
-        <div className="flex flex-col items-start justify-start border border-gray-200 border-l-0 rounded-tr-3xl rounded-br-3xl p-6 sm:p-8 lg:p-10 bg-[#FAF9F7]">
-          <h3 className="text-xl lg:text-2xl font-bold text-gray-900 mb-2">
-            Todo lo que gestiona tu despacho, unificado
-          </h3>
-          <p className="text-gray-500 text-sm sm:text-base leading-relaxed mb-8">
-            Contabilidad, incidencias, juntas y proveedores en una sola
-            plataforma. Sin cambiar de herramienta, sin perder contexto.
-          </p>
-
-          {/* Feature list with border glow */}
-          <div className="w-full mt-auto rounded-2xl border border-gray-200 bg-white p-4 sm:p-6 space-y-3">
-            {despachoFeatures.map((item) => (
-              <div
-                key={item.name}
-                className="flex items-center justify-between p-3 border border-gray-100 rounded-xl hover:bg-gray-50 transition"
-              >
-                <div className="flex items-center gap-3 flex-1">
-                  <div className="w-9 h-9 rounded-lg bg-[#F44D7B]/10 flex items-center justify-center shrink-0">
-                    <item.icon className="w-4.5 h-4.5 text-[#F44D7B]" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-gray-900">
-                      {item.name}
-                    </p>
-                    <p className="text-xs text-gray-500">{item.desc}</p>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
+        </BentoCard>
+      </motion.div>
     </section>
   )
 }

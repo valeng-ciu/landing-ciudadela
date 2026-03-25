@@ -2,6 +2,7 @@ import { Navbar } from "@/components/navbar"
 import { Hero } from "@/components/hero"
 import { OmnichannelOrbit } from "@/components/omnichannel-orbit"
 import { FeaturesSection } from "@/components/features-section"
+import { TestimonialsSection } from "@/components/testimonials-section"
 import { CtaSection } from "@/components/cta-section"
 
 export default function Home() {
@@ -17,6 +18,9 @@ export default function Home() {
 
       {/* Features: Incidencias + Despacho */}
       <FeaturesSection />
+
+      {/* Testimonials */}
+      <TestimonialsSection />
 
       {/* CTA Section */}
       <CtaSection />
